@@ -173,7 +173,15 @@ function recall(){try{const raw=localStorage.getItem(MEMORY_KEY);if(!raw)return;
 function questions(){return [...document.querySelectorAll('section[data-component="decision"] fieldset')].filter(f=>!f.classList.contains('objections')&&!f.querySelector('#decision-objection')&&f.querySelector('[data-req]'));}
 function legendText(f){const lg=f.querySelector('legend');if(!lg)return '';const c=lg.cloneNode(true);c.querySelectorAll('.q-no').forEach(x=>x.remove());return clean(c.textContent);}
 function none(f,i,scope){const rec=!!(scope||f).querySelector('[data-rec="1"]');return rec?(seen[i]?SEEN_REC:UNSEEN_REC):(seen[i]?SEEN_NOREC:UNSEEN_NOREC);}
-function compose(){const lines=['【頁の回答】'+clean(document.title)];
+const requiredChoices=[...document.querySelectorAll('fieldset[data-choice-required]')];
+const copy=document.getElementById('copy-decision');
+const select=document.getElementById('select-decision');
+const initialCopyLabel=copy ? copy.textContent : '';
+const chooseFirst='判定を1つ選ぶと、回答文をコピーできます。';
+let copyPending=false;
+function compose(){
+if(requiredChoices.some(group=>!group.querySelector('input[type="radio"]:checked')))return [];
+const lines=['【頁の回答】'+clean(document.title)];
 questions().forEach((f,i)=>{const n=i+1,legend=legendText(f),nt=f.querySelector('input.q-note'),note=nt?clean(nt.value):'',heads=[...f.querySelectorAll('.scale-head')];
 if(heads.length){heads.forEach((h,j)=>{const st=h.querySelector('strong'),c=h.parentElement.querySelector('input:checked');lines.push('Q'+n+'-'+(j+1)+'. '+clean((st||h).textContent)+': '+(c?clean(c.parentElement.textContent):none(f,i,h.parentElement)));});if(note)lines.push('Q'+n+' 補足. '+legend+': '+note);return;}
 const nums=[...f.querySelectorAll('input[type="number"]')];let body;
@@ -183,8 +191,21 @@ lines.push('Q'+n+'. '+legend+': '+body+(note?' / 補足: '+note:''));});
 objections.filter(x=>x.checked).forEach(x=>{const row=x.closest('.obj-row')||x.closest('.obj'),w=row?row.querySelector('.obj-why'):null,why=w&&w.value.trim()?w.value.trim():'（未記入）';lines.push('異議. '+x.dataset.label+': '+why);});
 lines.push('自由記述: '+(objection&&objection.value.trim()?objection.value.trim():'(なし)'));
 [['shiteki','## 指摘'],['tensaku','## 添削']].forEach(r=>{const own=[];reply.extras.forEach(x=>{if(x.role===r[0]){try{(x.lines()||[]).forEach(l=>own.push(l));}catch(e){}}});if(own.length){lines.push(r[1]);own.forEach(l=>lines.push(l));}});
-lines.push('---');lines.push('上の回答を反映して作業を続けてください。お任せの項目は推奨案で確定してください。');return lines;}
-function build(){if(!prompt)return;const lines=compose();prompt.textContent=lines.join('\n');remember();}
+lines.push('---');lines.push(requiredChoices.length ? '上の回答を反映して作業を続けてください。' : '上の回答を反映して作業を続けてください。お任せの項目は推奨案で確定してください。');return lines;}
+function build(){
+    if(!prompt)return;
+    const answer=compose().join('\n');
+    const preview=answer || chooseFirst;
+    if(prompt.textContent!==preview){
+        prompt.textContent=preview;
+        if(copy && (copyPending || copy.textContent!==initialCopyLabel)){
+            copy.textContent=answer ? 'もう一度コピー' : initialCopyLabel;
+        }
+    }
+    if(copy)copy.disabled=!answer || copyPending;
+    if(select)select.disabled=!answer;
+    remember();
+}
 fields.forEach(x=>x.addEventListener(x.type==='radio'||x.type==='checkbox'?'change':'input',build));
 objections.forEach(x=>x.addEventListener('change',build));
 if(objection)objection.addEventListener('input',build);
@@ -194,13 +215,31 @@ const recommend=document.getElementById('recommend-decision');
 if(recommend)recommend.addEventListener('click',()=>{fields.filter(x=>x.dataset.rec==='1').forEach(x=>{if(x.type==='radio'||x.type==='checkbox')x.checked=true;});build();recommend.textContent='推奨を入れました';});
 const forget=document.getElementById('forget-decision');
 if(forget)forget.addEventListener('click',()=>{try{localStorage.removeItem(MEMORY_KEY);}catch(e){}fields.forEach(x=>{if(x.type==='radio'||x.type==='checkbox'){x.checked=false;}else{x.value='';}});objections.forEach(x=>{x.checked=false;});whys().forEach(x=>{x.value='';});notes.forEach(x=>{x.value='';});if(objection)objection.value='';seen=[];timers.forEach((t,i)=>{if(t)clearTimeout(t);timers[i]=0;});reply.extras.forEach(x=>{try{if(x.forget)x.forget();}catch(e){}});build();if(io)questions().forEach(f=>{io.unobserve(f);io.observe(f);});forget.textContent='消しました';});
-const copy=document.getElementById('copy-decision');
-const select=document.getElementById('select-decision');
-function selectPrompt(){if(!prompt)return;const range=document.createRange();range.selectNodeContents(prompt);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}
+function selectPrompt(){if(!prompt || (select && select.disabled))return;const range=document.createRange();range.selectNodeContents(prompt);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}
 if(select)select.addEventListener('click',selectPrompt);
-async function copyReply(){build();try{if(!navigator.clipboard)throw new Error('clipboard unavailable');await navigator.clipboard.writeText(compose().join('\n'));return true;}catch(error){selectPrompt();return false;}}
+async function copyReply(){
+    build();
+    const answer=compose().join('\n');
+    if(!answer || copyPending)return false;
+    copyPending=true;
+    if(copy)copy.disabled=true;
+    try{
+        await navigator.clipboard.writeText(answer);
+        if(copy && answer===compose().join('\n'))copy.textContent='コピー済み';
+        return true;
+    }catch(error){
+        if(answer===compose().join('\n')){
+            selectPrompt();
+            if(copy)copy.textContent='全文を選択しました';
+        }
+        return false;
+    }finally{
+        copyPending=false;
+        build();
+    }
+}
 const reply=window.pageReply={extras:[],compose:compose,rebuild:build,copy:copyReply};
-if(copy)copy.addEventListener('click',async()=>{copy.textContent=(await copyReply())?'コピー済み':'全文を選択しました';});
+if(copy)copy.addEventListener('click',copyReply);
 const theme=document.getElementById('theme-toggle');
 if(theme)theme.addEventListener('click',()=>{const root=document.documentElement;const current=root.getAttribute('data-theme');const dark=current?current==='dark':(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);root.setAttribute('data-theme',dark?'light':'dark');});
 recall();build();
@@ -355,6 +394,10 @@ html.js .tabs[data-layout="side"]>.tab-list{flex-direction:column;flex-wrap:nowr
 html.js .tabs[data-layout="side"]>.tab-panel{grid-column:2;grid-row:1;position:sticky;top:3.8rem;padding:.8rem 1rem;border:1px solid var(--rule);border-left:3px solid var(--accent);border-radius:2px;background:var(--surface)}}
 @media print{.hv-store{display:grid !important;grid-template-columns:1fr 1fr;gap:.6rem}.hv-pop{display:none !important}.view-bar,.tab-list{display:none !important}.walk-bar{display:none !important}.walk-step{display:list-item !important}.tab-panel{display:flex !important}.tab-title{display:block !important}details::details-content{content-visibility:visible;display:block}.ii{font-size:0;width:auto;height:auto;background:none;margin:0}.ii::after{display:inline !important;position:static;width:auto;padding:0;background:none;color:var(--ink-2);box-shadow:none;font-size:.8rem;content:"（" attr(data-info) "）"}}
 """
+# 2026-12-26（利用者の指摘「選ぶボタンを押したら下まで勝手にスクロールされる」）：案のカードの「これを選ぶ」枠は
+# 判断欄の入力を指す label なので、押すとブラウザーがその入力へ焦点を移し、画面の外にある入力まで画面ごと動いた
+# （案12件の見本で 2,655px）。∴表示の script が label の既定の動きを止め、入力の切り替えと input・change の合図だけを行う
+# ＝画面の位置も焦点もそのまま・判断欄の選択と回答文は今までどおり変わる。script が動かない画面では label の既定の動きに戻る。
 VIEW_SCRIPT = r"""(()=>{const d=document,h=d.documentElement;h.classList.add('js');
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const $=id=>d.getElementById(id);
@@ -381,6 +424,7 @@ d.querySelectorAll('.hv[data-hv]').forEach(el=>{el.addEventListener('mouseenter'
 const zoom=()=>{hide();const it=itemOf(el),f=it&&it.querySelector('[data-zoom]');if(f)f.click()};el.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();zoom()});el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();zoom()}})});
 addEventListener('scroll',hide,{passive:true})}
 d.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.target.closest('.ii'):null;d.querySelectorAll('.ii.open').forEach(x=>{if(x!==t)x.classList.remove('open')});if(t)t.classList.toggle('open')});
+d.addEventListener('click',e=>{const l=e.target&&e.target.closest?e.target.closest('label.prop-pick[for]'):null;if(!l)return;const f=$(l.htmlFor);if(!f||f.disabled||!/^(checkbox|radio)$/.test(f.type))return;e.preventDefault();if(f.type==='radio'&&f.checked)return;f.checked=f.type==='radio'?true:!f.checked;f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}))});
 d.addEventListener('keydown',e=>{if(e.key==='Escape'){d.querySelectorAll('.ii.open').forEach(x=>x.classList.remove('open'));return}
 const tg=e.target||{};if(/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName||'')||tg.isContentEditable||e.ctrlKey||e.metaKey||e.altKey)return;
 if(e.key!=='j'&&e.key!=='k')return;const secs=[...d.querySelectorAll('section[id]')].filter(s=>s.offsetParent!==null);if(!secs.length)return;
@@ -3568,7 +3612,8 @@ def _proposals_block(
         pick = _safe_pick_id(item.get("pick"))
         if pick:
             # 2026-10-19（利用者の指摘）：カード自身で選べる。枠は、判断欄の同じ選択肢の入力を指す label
-            # （script を足さず、押した結果は判断欄の回答文にそのまま入る。選んだ印は _pick_css の :has()）。
+            # （押した結果は判断欄の回答文にそのまま入る。選んだ印は _pick_css の :has()）。
+            # 2026-12-26：押しても画面を動かさない扱いは、表示の script（VIEW_SCRIPT）の側にある。
             q = item.get("pick_q")
             qtext = "判断欄 Q%d と同じ選択" % q if isinstance(q, int) and not isinstance(q, bool) and q > 0 else "判断欄と同じ選択"
             head += (
@@ -4447,9 +4492,10 @@ def _decision_block(
         if live:
             question_no = counter[0]
             counter[0] += 1
+        required_choice = live and kind == "radio" and group.get("require_choice") is True
         fieldset_open = (
-            '<fieldset id="q-%d"><legend><span class="q-no">Q%d</span>'
-            % (question_no, question_no)
+            '<fieldset id="q-%d"%s><legend><span class="q-no">Q%d</span>'
+            % (question_no, ' data-choice-required="1"' if required_choice else "", question_no)
             if question_no
             else "<fieldset><legend>"
         )
@@ -4497,14 +4543,15 @@ def _decision_block(
         if note
         else ""
     )
+    disabled = " disabled" if any(' data-choice-required="1"' in block for block in blocks) else ""
     return (
         "".join(blocks)
         + page_note
         + '<pre id="decision-prompt" aria-live="polite">選択してください。</pre>'
         + '<div class="decision-actions">'
         + '<button id="recommend-decision" class="secondary" type="button">推奨をまとめて選択</button>'
-        + '<button id="copy-decision" type="button">依頼文をコピー</button>'
-        + '<button id="select-decision" class="secondary" type="button">全部選ぶ</button>'
+        + f'<button id="copy-decision" type="button"{disabled}>依頼文をコピー</button>'
+        + f'<button id="select-decision" class="secondary" type="button"{disabled}>全部選ぶ</button>'
         + '<button id="forget-decision" class="secondary" type="button">入力を消す</button>'
         + "</div>"
     )
@@ -4611,7 +4658,7 @@ _PICK_FOR = re.compile(r'class="prop-pick" for="([A-Za-z0-9_-]+)"')
 def _pick_css(body_html: str) -> str:
     """案のカードの「これを選ぶ」枠ごとに、判断欄の入力が選ばれたときの見た目を足す。
 
-    枠は label で、押すと判断欄の入力が切り替わる（script は要らない）。選んだ印は :has() で、入力の状態から
+    枠は label で、押すと判断欄の入力が切り替わる（画面を動かさない扱いは VIEW_SCRIPT）。選んだ印は :has() で、入力の状態から
     出す。:has() に対応しない古い画面では、印は変わらないが、判断欄の選択と回答文は同じに動く。
     規則は1本ずつ分ける（片方を読めない画面でも、もう片方が効くように）。id は英数字・「-」「_」だけ。
     """

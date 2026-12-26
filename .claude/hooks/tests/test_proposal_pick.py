@@ -2,7 +2,8 @@
 
 何を守るか＝
   ・案のカード（proposals）の番号で始まる判断欄の選択肢には、カードの側にも枠（label for）が付く。
-    枠は判断欄の同じ入力を指すので、押すと判断欄の選択と回答文がそのまま変わる（script は足さない）。
+    枠は判断欄の同じ入力を指すので、押すと判断欄の選択と回答文がそのまま変わる（script の枚数は増やさない）。
+  ・枠を押しても、画面の位置と焦点は動かない（2026-12-26＝表示の script が label の既定の動きを止める）。
   ・選んだ印は :has() で入力の状態から出す。明暗どちらでも読める（色はトークンだけ）。
   ・番号に合う選択肢が無い・取り下げた選択肢・カードに pick:false のときは、枠を付けない。
   ・id は英数字・「-」「_」だけ（CSS の選び方に使うため）。
@@ -148,7 +149,7 @@ class MarkupTests(unittest.TestCase):
         # 選んだ印は入力の状態から出す（頁ごとに1本ずつ）
         self.assertIn("body:has(#pk-R1:checked) label.prop-pick", html)
         self.assertIn('.prop:has(label[for="pk-R2"])', html)
-        # 枠のための script は足さない（判断欄の script は共通の1本のまま）
+        # 枠のための script の枚数は増やさない（押しても画面を動かさない扱いは、表示の script の中の1行）
         self.assertEqual(html.count("<script>"), 2)  # 判断欄と表示の script（2026-10-31）の2本
 
     def test_without_a_link_there_is_no_frame_and_no_extra_rule(self):
@@ -271,6 +272,40 @@ class BrowserTests(unittest.TestCase):
         self.assertNotIn("全文を保存する", unpicked["prompt"])
         self.assertFalse(forgotten["checked"])  # 「入力を消す」で、枠の印も戻る
         self.assertEqual((forgotten["off"] != "none", forgotten["on"] != "none"), (True, False))
+
+    def test_pressing_the_card_frame_does_not_move_the_screen(self):
+        # 2026-12-26（利用者の指摘）：案が多い頁でカードの枠を押すと、判断欄の入力へ焦点が移り、
+        # 画面がそこまで勝手に動いた。枠を押しても、画面の位置と焦点はそのまま・選択と回答文は変わる。
+        cards = [
+            {"no": "R%d" % n, "title": "案%d" % n, "claim": "説明の文。" * 60, "pros": "利点", "cons": "代償"}
+            for n in range(1, 13)
+        ]
+        options = [{"label": "R%d" % n} for n in range(1, 13)]
+        where = "({y: window.scrollY, tall: document.documentElement.scrollHeight, focus: (document.activeElement || {}).id || ''})"
+        result = _run(
+            _render(_content(options=options, cards=cards)),
+            [
+                {"eval": where},
+                {"click": 'label.prop-pick[for="pk-R1"]'},
+                {"eval": where},
+                {"eval": _STATE},
+                {"click": 'label.prop-pick[for="pk-R1"]'},
+                {"eval": where},
+                {"eval": _STATE},
+            ],
+        )
+        before, after, picked, again, unpicked = (result["out"][i] for i in (0, 2, 3, 5, 6))
+
+        self.assertEqual(result["errors"], [])
+        self.assertGreater(before["tall"], 2400)  # 判断欄が最初の画面の外にある頁で確かめる
+        self.assertEqual(after["y"], before["y"])  # 押しても画面は動かない
+        self.assertNotEqual(after["focus"], "pk-R1")  # 画面の外の入力へ焦点を移さない
+        self.assertTrue(picked["checked"])  # 選択は入る
+        self.assertEqual((picked["off"] != "none", picked["on"] != "none"), (False, True))
+        self.assertIn("案1", picked["prompt"])  # 回答文にも入る
+        self.assertEqual(again["y"], before["y"])  # もう一度押して外しても動かない
+        self.assertFalse(unpicked["checked"])
+        self.assertNotIn("案1", unpicked["prompt"])
 
     def test_recommended_bulk_select_marks_the_recommended_card(self):
         result = _run(

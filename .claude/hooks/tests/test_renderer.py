@@ -50,7 +50,10 @@ class ComponentRendererTests(unittest.TestCase):
             content={"decision": ["案A"]},
         )
 
-        self.assertIn("lines.join('\\n')", html)
+        # 2026-11-28 に回答文の組み立てが compose() を直接つなぐ形に変わった（コピー後に答えを変えた時の扱い）。
+        # 確かめたいことは同じ＝JS の中の改行の記号が、本物の改行にならず「\n」の2文字のまま頁に入る。
+        self.assertIn("compose().join('\\n')", html)
+        self.assertNotIn("compose().join('\n')", html)
 
     def test_mobile_glossary_switches_to_one_column(self):
         plan = ExplanationPlan(

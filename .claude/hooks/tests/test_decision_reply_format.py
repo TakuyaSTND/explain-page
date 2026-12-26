@@ -233,6 +233,8 @@ const height = Number(process.argv[4] || 900);
       }
       if (step.op === 'read') { reads[step.key] = await prompt.textContent(); continue; }
       if (step.op === 'wait') { await page.waitForTimeout(step.ms); continue; }
+      // 2026-12-26：釦の状態（押せるか・表示の文字）を読む。reads に入る。
+      if (step.op === 'prop') { reads[step.key] = await page.locator(step.sel).nth(step.nth || 0).evaluate((el, name) => el[name], step.name); continue; }
       const loc = page.locator(step.sel).nth(step.nth || 0);
       if (step.op === 'check') await loc.check();
       else if (step.op === 'fill') await loc.fill(step.value);
@@ -534,6 +536,120 @@ class BrowserSeenTests(unittest.TestCase):
                 "Q4. 数を決める: " + UNSEEN_NOREC,
             ],
         )
+
+
+# 2026-11-28 に入った「選択を必須にする」問い（require_choice）の見本。試験は 2026-12-26 に足した。
+REQUIRED = {
+    "groups": [
+        {
+            "legend": "判定はどれか",
+            "kind": "radio",
+            "require_choice": True,
+            "options": [
+                {"label": "合格", "pros": "そのまま渡せる"},
+                {"label": "条件付き", "pros": "直す所を添えて渡せる"},
+            ],
+        },
+        {"legend": "自由記述", "kind": "free", "placeholder": "自由に"},
+    ],
+}
+CHOOSE_FIRST = "判定を1つ選ぶと、回答文をコピーできます。"
+CLOSING_REQUIRED = "上の回答を反映して作業を続けてください。"
+
+
+class RequiredChoiceTextTests(unittest.TestCase):
+    def test_the_question_is_marked_and_copy_is_locked_from_the_start(self):
+        html = _page(REQUIRED)
+
+        self.assertIn('<fieldset id="q-1" data-choice-required="1">', html)
+        self.assertIn('<button id="copy-decision" type="button" disabled>', html)
+        self.assertIn('<button id="select-decision" class="secondary" type="button" disabled>', html)
+
+    def test_without_the_key_nothing_is_required(self):
+        html = _page()
+
+        self.assertNotIn('data-choice-required="1"', html)
+        self.assertIn('<button id="copy-decision" type="button">', html)
+        self.assertIn('<button id="select-decision" class="secondary" type="button">', html)
+
+    def test_the_key_works_only_on_single_choice_questions(self):
+        decision = {
+            "groups": [
+                {
+                    "legend": "足すもの",
+                    "kind": "checkbox",
+                    "require_choice": True,
+                    "options": [{"label": "利点の欄"}, {"label": "補足の欄"}],
+                }
+            ]
+        }
+
+        self.assertNotIn('data-choice-required="1"', _page(decision))
+
+    def test_a_page_with_a_required_question_passes_the_gate(self):
+        inspection = inspect_artifact_html(
+            _page(REQUIRED), required_components=("decision",), glossary_entries={}
+        )
+
+        self.assertEqual(inspection.errors, ())
+
+
+class BrowserRequiredChoiceTests(unittest.TestCase):
+    def test_no_reply_is_made_until_one_option_is_chosen(self):
+        steps = [
+            {"op": "prop", "sel": "#copy-decision", "name": "disabled", "key": "copy_at_start"},
+            {"op": "fill", "sel": "#decision-objection", "value": "下書きの理由"},
+            {"op": "read", "key": "draft"},
+            {"op": "prop", "sel": "#copy-decision", "name": "disabled", "key": "copy_with_draft"},
+            {"op": "prop", "sel": "#select-decision", "name": "disabled", "key": "select_with_draft"},
+            {"op": "check", "sel": "input[name=decision]", "nth": 1},
+            {"op": "prop", "sel": "#copy-decision", "name": "disabled", "key": "copy_after_choice"},
+            {"op": "prop", "sel": "#select-decision", "name": "disabled", "key": "select_after_choice"},
+        ]
+        result = _run_in_browser(_page(REQUIRED), steps)
+
+        # 選ぶ前は回答文を作らない（理由だけ書いても同じ）。釦も押せない。
+        self.assertEqual(result["initial"], CHOOSE_FIRST)
+        self.assertEqual(result["reads"]["draft"], CHOOSE_FIRST)
+        self.assertIs(result["reads"]["copy_at_start"], True)
+        self.assertIs(result["reads"]["copy_with_draft"], True)
+        self.assertIs(result["reads"]["select_with_draft"], True)
+        # 選んだ時点で、先に書いた理由も回答文に入る。締めの文に「お任せ」の一文は付かない。
+        self.assertIs(result["reads"]["copy_after_choice"], False)
+        self.assertIs(result["reads"]["select_after_choice"], False)
+        self.assertEqual(
+            result["answered"].split("\n"),
+            [
+                "【頁の回答】判断の見本",
+                "Q1. 判定はどれか: 条件付き",
+                "自由記述: 下書きの理由",
+                "---",
+                CLOSING_REQUIRED,
+            ],
+        )
+        # 読み込み直すと選択が戻り、「入力を消す」で選ぶ前の状態に戻る。
+        self.assertEqual(result["recalled"], result["answered"])
+        self.assertEqual(result["forgotten"], CHOOSE_FIRST)
+        self.assertEqual(result["errors"], [])
+
+    def test_changing_the_answer_after_copying_asks_to_copy_again(self):
+        steps = [
+            {"op": "check", "sel": "input[name=decision]", "nth": 0},
+            {"op": "click", "sel": "#copy-decision"},
+            {"op": "wait", "ms": 300},
+            {"op": "prop", "sel": "#copy-decision", "name": "textContent", "key": "after_copy"},
+            {"op": "check", "sel": "input[name=decision]", "nth": 1},
+            {"op": "prop", "sel": "#copy-decision", "name": "textContent", "key": "after_change"},
+            {"op": "prop", "sel": "#copy-decision", "name": "disabled", "key": "copy_disabled"},
+        ]
+        result = _run_in_browser(_page(), steps)
+
+        # クリップボードを使える画面では「コピー済み」、使えない画面では回答文の全体を選んで知らせる。
+        self.assertIn(result["reads"]["after_copy"], ("コピー済み", "全文を選択しました"))
+        # コピーの後で答えを変えたら、古い「コピー済み」のままにしない。
+        self.assertEqual(result["reads"]["after_change"], "もう一度コピー")
+        self.assertIs(result["reads"]["copy_disabled"], False)
+        self.assertEqual(result["errors"], [])
 
 
 class QuestionNumberingTests(unittest.TestCase):
