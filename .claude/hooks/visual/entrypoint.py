@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 from .adapters import from_claude, from_codex, from_hermes
-from .artifact_inspection import inspect_artifact_html
 from .composer import COMPONENT_ORDER, compose_plan, structure_weight
 from .contracts import HookEnvelope
 from .glossary import load_glossary_snapshot
@@ -20,6 +19,17 @@ from .sheets import answer_sheet_kind_of_path, is_under, sheets_written_since
 from .state import StateStore
 from .subagents import digest_from_payload, is_unattributed
 from .turn_marker import write_turn_marker
+
+
+def inspect_artifact_html(*args: Any, **kwargs: Any) -> Any:
+    """頁の検品。使うときにだけ読み込む。
+
+    検品の部品は、頁を組む部品と画像の道具まで読み込むので重い。依頼を受けたときのフックは
+    検品を使わないので、入口では読み込まない。
+    """
+    from .artifact_inspection import inspect_artifact_html as _inspect
+
+    return _inspect(*args, **kwargs)
 
 try:
     from .visual_smoke import run_visual_smoke

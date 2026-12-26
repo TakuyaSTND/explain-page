@@ -109,6 +109,19 @@ _HOVER_IMAGES: dict = {}
 _HOVER_USED: list[str] = []
 _HOVER_MAX_WIDTH = 960
 _HOVER_MAX_BYTES = 120_000
+# 枚数の多い資料の頁は、既定の大きさで全部埋めると公開の上限を超える。頁の定義の
+#   hover_image_max_width・hover_image_max_bytes で、その頁のホバーの画像1枚の上限を下げられる
+#   （上げることはできない。小さすぎる値は読めないので下限で止める）。
+_HOVER_MIN_WIDTH = 320
+_HOVER_MIN_BYTES = 15_000
+_HOVER_PAGE_LIMITS = {"width": _HOVER_MAX_WIDTH, "bytes": _HOVER_MAX_BYTES}
+
+
+def _hover_limit(value: object, lowest: int, highest: int) -> int:
+    """頁の定義の値を、下限と既定の間の整数にして返す。数でなければ既定を返す。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return highest
+    return max(lowest, min(highest, int(value)))
 _HOVER_KEY = re.compile(r"[A-Za-z0-9_-]{1,40}")
 
 
@@ -3236,7 +3249,9 @@ def _hover_store_html() -> str:
         if not isinstance(spec, Mapping):
             continue
         try:
-            result = embed_image(spec, max_width=_HOVER_MAX_WIDTH, max_bytes=_HOVER_MAX_BYTES)
+            result = embed_image(
+                spec, max_width=_HOVER_PAGE_LIMITS["width"], max_bytes=_HOVER_PAGE_LIMITS["bytes"]
+            )
         except Exception:  # 契約は例外を投げない実装だが、ここでも一段守る。
             continue
         if not result.html:
@@ -4810,6 +4825,8 @@ def render_components(
     hover_spec = content.get("hover_images")
     _HOVER_IMAGES = dict(hover_spec) if isinstance(hover_spec, Mapping) else {}
     _HOVER_USED.clear()
+    _HOVER_PAGE_LIMITS["width"] = _hover_limit(content.get("hover_image_max_width"), _HOVER_MIN_WIDTH, _HOVER_MAX_WIDTH)
+    _HOVER_PAGE_LIMITS["bytes"] = _hover_limit(content.get("hover_image_max_bytes"), _HOVER_MIN_BYTES, _HOVER_MAX_BYTES)
     sections_probe = content.get("sections")
     sections_probe_components = {
         _stringify(entry.get("component", ""))
@@ -5016,9 +5033,9 @@ def render_components(
 <title>{escape(title)}</title>
 
 <style>
-:root{{--ground:#F3F6F8;--surface:#FFFFFF;--surface-2:#EAEFF3;--ink:#15233A;--ink-2:#55657A;--ink-3:#5E6C7E;--on-accent:#FFFFFF;--rule:#D5DDE6;--rule-soft:#E4EAF0;--accent:#0E6B8C;--accent-2:#0A5470;--accent-soft:#E2F0F5;--new:#6A4FA3;--new-soft:#ECE6F6;--pass:#1F7A4D;--pass-soft:#E3F3EA;--fail:#A3392C;--fail-soft:#FBE7E4;--warn:#9A6A12;--warn-soft:#FBF0D9;--none:#6B7685;--none-soft:#ECEFF3;--focus:#3898EC;--tip-bg:#15233A;--tip-ink:#F3F6F8}}
+:root{{--ground:#F3F6F8;--surface:#FFFFFF;--surface-2:#EAEFF3;--ink:#15233A;--ink-2:#55657A;--ink-3:#5E6C7E;--on-accent:#FFFFFF;--rule:#D5DDE6;--rule-soft:#E4EAF0;--accent:#0E6B8C;--accent-2:#0A5470;--accent-soft:#E2F0F5;--new:#6A4FA3;--new-soft:#ECE6F6;--pass:#1F7A4D;--pass-soft:#E3F3EA;--fail:#A3392C;--fail-soft:#FBE7E4;--warn:#8F6210;--warn-soft:#FBF0D9;--none:#6B7685;--none-soft:#ECEFF3;--focus:#3898EC;--tip-bg:#15233A;--tip-ink:#F3F6F8}}
 @media(prefers-color-scheme:dark){{:root:not([data-theme="light"]){{--ground:#0F1722;--surface:#162130;--surface-2:#1C2A3B;--ink:#E4EBF3;--ink-2:#9AA9BB;--ink-3:#8E9DB0;--on-accent:#0F1722;--rule:#2A394C;--rule-soft:#223042;--accent:#5CC0E0;--accent-2:#8AD3EA;--accent-soft:#16384A;--new:#B49EE0;--new-soft:#32294A;--pass:#5FD197;--pass-soft:#163626;--fail:#F08A7C;--fail-soft:#3D1F1B;--warn:#E6B55A;--warn-soft:#3A2D12;--none:#A3AFBE;--none-soft:#243142;--tip-bg:#E4EBF3;--tip-ink:#0F1722}}}}
-:root[data-theme="light"]{{--ground:#F3F6F8;--surface:#FFFFFF;--surface-2:#EAEFF3;--ink:#15233A;--ink-2:#55657A;--ink-3:#5E6C7E;--on-accent:#FFFFFF;--rule:#D5DDE6;--rule-soft:#E4EAF0;--accent:#0E6B8C;--accent-2:#0A5470;--accent-soft:#E2F0F5;--new:#6A4FA3;--new-soft:#ECE6F6;--pass:#1F7A4D;--pass-soft:#E3F3EA;--fail:#A3392C;--fail-soft:#FBE7E4;--warn:#9A6A12;--warn-soft:#FBF0D9;--none:#6B7685;--none-soft:#ECEFF3;--focus:#3898EC;--tip-bg:#15233A;--tip-ink:#F3F6F8}}
+:root[data-theme="light"]{{--ground:#F3F6F8;--surface:#FFFFFF;--surface-2:#EAEFF3;--ink:#15233A;--ink-2:#55657A;--ink-3:#5E6C7E;--on-accent:#FFFFFF;--rule:#D5DDE6;--rule-soft:#E4EAF0;--accent:#0E6B8C;--accent-2:#0A5470;--accent-soft:#E2F0F5;--new:#6A4FA3;--new-soft:#ECE6F6;--pass:#1F7A4D;--pass-soft:#E3F3EA;--fail:#A3392C;--fail-soft:#FBE7E4;--warn:#8F6210;--warn-soft:#FBF0D9;--none:#6B7685;--none-soft:#ECEFF3;--focus:#3898EC;--tip-bg:#15233A;--tip-ink:#F3F6F8}}
 :root[data-theme="dark"]{{--ground:#0F1722;--surface:#162130;--surface-2:#1C2A3B;--ink:#E4EBF3;--ink-2:#9AA9BB;--ink-3:#8E9DB0;--on-accent:#0F1722;--rule:#2A394C;--rule-soft:#223042;--accent:#5CC0E0;--accent-2:#8AD3EA;--accent-soft:#16384A;--new:#B49EE0;--new-soft:#32294A;--pass:#5FD197;--pass-soft:#163626;--fail:#F08A7C;--fail-soft:#3D1F1B;--warn:#E6B55A;--warn-soft:#3A2D12;--none:#A3AFBE;--none-soft:#243142;--tip-bg:#E4EBF3;--tip-ink:#0F1722}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--ground);color:var(--ink);font-family:"Zen Kaku Gothic New","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased}}
 .wrap{{max-width:56rem;margin:0 auto;padding:clamp(1.5rem,4vw,3.2rem) clamp(1.1rem,4vw,2.4rem) 5rem;display:flex;flex-direction:column;gap:clamp(2rem,4vw,2.9rem)}}header{{border-bottom:2px solid var(--ink);padding-bottom:1.5rem}}.eyebrow{{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin:0}}h1{{font-family:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-weight:700;font-size:clamp(26px,4.4vw,36px);line-height:1.35;margin:.5rem 0 0;text-wrap:balance}}.lede{{margin:.9rem 0 0;font-size:1.05rem;color:var(--ink-2);max-width:40em}}.gnc{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.6rem;margin-top:1.3rem}}.gnc div{{background:var(--surface);border:1px solid var(--rule);border-radius:2px;padding:.7rem .85rem}}.gnc b{{display:block;font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.7rem;letter-spacing:.12em;color:var(--accent);margin-bottom:.25rem}}.gnc span{{font-size:.88rem;color:var(--ink-2)}}

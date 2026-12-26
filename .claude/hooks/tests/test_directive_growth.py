@@ -147,8 +147,10 @@ class PreflightLineTests(_FixedBranding):
         self.assertIn("[試問]", directive)
 
     def test_the_line_is_runtime_neutral_and_says_what_to_do_without_a_subagent(self):
-        for needle in ("サブエージェント", "同期", "省く"):
+        for needle in ("サブエージェント", "裏で", "公開の前", "省く"):
             self.assertIn(needle, PREFLIGHT_LINE)
+        # 規約（組んだ直後に裏で始める）と食い違う「同期で」は書かない
+        self.assertNotIn("同期", PREFLIGHT_LINE)
         for needle in ("http://", "https://", "file://"):
             self.assertNotIn(needle, PREFLIGHT_LINE)
 

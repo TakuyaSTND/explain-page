@@ -890,6 +890,38 @@ def build(spec, project_root=None):
     return full, shaped
 
 
+# 公開用の頁（器用）の大きさを、公開の上限（プロジェクトの設定の max_artifact_bytes）と比べる。
+#   枚数の多い資料の頁は、公開した後に「上限より大きい」と止まり、組み直しになっていた。
+#   組んだ時点で知らせる（止めはしない＝手元で読むだけの頁もあるため）。
+ARTIFACT_SIZE_NOTE_RATIO = 0.8
+
+
+def artifact_byte_limit(project_root=None):
+    """公開の上限のバイト数を、プロジェクトの設定から読む。読めなければ、設定の既定の値を返す。"""
+    root = project_root if project_root is not None else _default_project_root()
+    policy_path = os.path.join(str(root), ".claude", "visual-hook-policy.json")
+    try:
+        return int(_load_policy(policy_path).max_artifact_bytes)
+    except Exception:  # noqa: BLE001  設定が壊れていても、頁を組む結果の表示は止めない
+        return RECEIPT_MAX_ARTIFACT_BYTES
+
+
+def artifact_size_lines(size, limit):
+    """公開用の頁の大きさ size（バイト）と上限 limit から、知らせる行のリストを返す（問題が無ければ空）。"""
+    if not limit or limit <= 0:
+        return []
+    if size > limit:
+        return [
+            "   ⚠️⚠️公開の上限を超えている: %d バイト（上限 %d バイト・%d%%）＝このまま公開すると止まる。"
+            "画像の枚数か1枚の大きさを減らして組み直す。" % (size, limit, round(size * 100.0 / limit))
+        ]
+    if size > limit * ARTIFACT_SIZE_NOTE_RATIO:
+        return [
+            "   ⚠️公開の上限に近い: %d バイト（上限 %d バイトの %d%%）＝画像を足すと超える。"
+            % (size, limit, round(size * 100.0 / limit))
+        ]
+    return []
+
 # 2026-10-31（利用者の思想・案V3）：頁の高さの目安＝1280pxの画面（高さ900px）で何画面までか。
 PAGE_SCREENS_LIMIT = 10
 
@@ -2712,6 +2744,8 @@ def main(argv):
         if label == "完全版":
             full_check = result
         lines.append("%s  %d バイト  合格=%s" % (label, result["bytes"], result["ok"]))
+        if label == "器用":
+            lines.extend(artifact_size_lines(result["bytes"], artifact_byte_limit(project_root)))
         for key in ("missing_components", "missing_decision_parts", "unwrapped",
                     "unknown", "missing_sources", "errors", "smoke_errors",
                     "external_dependency"):

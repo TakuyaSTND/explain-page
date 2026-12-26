@@ -12,10 +12,18 @@ from .contracts import ArtifactReceipt, GlossarySnapshot, HookEnvelope
 from .glossary import GlossaryEntry
 from .glossary_check import check_html
 
-try:
-    from .artifact_inspection import inspect_artifact_html
-except ImportError:  # Agent C may add this module after this integration lands.
-    inspect_artifact_html = None  # type: ignore[assignment]
+
+def inspect_artifact_html(*args: Any, **kwargs: Any) -> Any:
+    """頁の検品。使うときにだけ読み込む。
+
+    検品の部品は、頁を組む部品と画像の道具まで読み込むので重い。依頼を受けたときのフックは
+    検品証を作らないので、この部品を読み込んだだけでは検品の部品を読まない。
+    検品の部品が無い古い写しでは、呼んだ所の except が「検品できなかった」として止める。
+    """
+    from .artifact_inspection import inspect_artifact_html as _inspect
+
+    return _inspect(*args, **kwargs)
+
 
 EXTERNAL_URL = re.compile(
     r"https?://[^\s\"'<>]+|file://|(?:src|href|action|formaction)\s*=\s*[\"']?//",
