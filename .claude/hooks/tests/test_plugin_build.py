@@ -451,10 +451,14 @@ class PathsConsistencyTests(unittest.TestCase):
         食い違い、Stopが差し戻す（stdoutが空にならない）。
         """
         approved_root = artifact_root(None)
-        page_name = "plugin-paths-consistency-check"
+        # 頁の名前は走るたびに別にする（2026-12-27）：承認済みの置き場は全ての走で共有なので、固定の名前だと、
+        # この試験が2つ同時に走ったとき（主担当の全件の試験と、担当の全件の試験が重なった回）に、片方が
+        # もう片方の頁を上書き・削除し、検品証が食い違って Stop が差し戻した（2本同時で3回中3回再現）。
+        page_name = "plugin-paths-consistency-check-%d" % os.getpid()
         made_paths = [
             approved_root / (page_name + ".html"),
             approved_root / (page_name + "-artifact.html"),
+            approved_root / (page_name + "-text.txt"),   # 試問用の文字だけの版（名前が走ごとに変わるので、残すと溜まる）
         ]
 
         def _cleanup():

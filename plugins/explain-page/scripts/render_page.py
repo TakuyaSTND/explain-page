@@ -2800,7 +2800,15 @@ def main(argv):
     lines.append("")
     lines.append("⚠️publish には**器用**のほうを渡す（完全版はそのまま渡すと入れ子になる）")
     # 2026-10-08（判断の頁を赤ペン流に寄せた・案5）：判断を求める頁の回だけ、試問の文を出す。
-    if "decision_required" in tuple(spec.get("reasons", ()) or ()):
+    # 2026-12-27（D12）：道具が作る頁（定義に generator の印＝審査の結果の頁）には試問の文を出さない。
+    #   文は道具が作るので、試問で落ちても書く人がその場で直せない（直す先は道具）。判断欄そのものは残る。
+    if "decision_required" in tuple(spec.get("reasons", ()) or ()) and spec.get("generator"):
+        lines.append("")
+        lines.append(
+            "ⓘ 道具が作る頁（generator: %s）なので、試問は求めない（文の分かりにくさは道具の試験で拾う）"
+            % spec.get("generator")
+        )
+    elif "decision_required" in tuple(spec.get("reasons", ()) or ()):
         lines.append("")
         try:
             lines.append(preflight_prompt(spec, full, text_path))

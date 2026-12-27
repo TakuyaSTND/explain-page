@@ -17,7 +17,8 @@ if str(HOOKS_DIR) not in sys.path:
 
 from visual.artifact_inspection import inspect_artifact_html
 from visual.contracts import ExplanationPlan
-from visual.render_components import render_components
+from visual.glossary import GlossaryEntry
+from visual.render_components import VIEW_SCRIPT, render_components
 
 
 def _plan(*components: str) -> ExplanationPlan:
@@ -78,8 +79,6 @@ class RailTests(unittest.TestCase):
         # ⚠️境目は1100px→1000pxに下げた（2026-09-01）。実害＝1000px以下では側柱が本文の
         #   後ろに回り、**目次が頁の93〜96%の位置**に落ちていた（表示枠が狭い環境で常にそう）。
         self.assertIn("@media(min-width:1000px)", self.html)
-        # 狭い画面では側柱を見出しの直後へ。ここが消えると目次が最下部に戻る。
-        self.assertIn('.wrap[data-layout="rail"]>.rail{order:-1}', self.html)
         self.assertIn('.wrap[data-layout="rail"]>.rail{order:0;position:sticky', self.html)
         self.assertIn('.wrap[data-layout="rail"]{display:grid;'
                       'grid-template-columns:minmax(0,1fr) 19rem;', self.html)
@@ -102,6 +101,90 @@ class RailTests(unittest.TestCase):
 
         self.assertNotIn("<b>h</b>", html)
         self.assertIn("&lt;script&gt;", html)
+
+
+class NarrowScreenRailTests(unittest.TestCase):
+    """狭い画面（1000px 未満）＝題 → 操作の帯 → 1行に畳んだ目次 → 本文（2026-12-27・利用者の選択）。
+
+    以前は `.rail{order:-1}` で、側柱が題より上に出ていた。
+    """
+
+    NARROW = "@media screen and (max-width:999px){"
+
+    def _page(self, rail):
+        return render_components(
+            _plan("walkthrough", "evidence"), title="題",
+            content={"walkthrough": "見出し：本文", "evidence": "実測：内容｜出所", "rail": rail},
+        )
+
+    def _aside(self, html):
+        rail = html[html.index('<aside class="rail">'):]
+        return rail[: rail.index("</aside>")]
+
+    def _narrow_css(self, html):
+        css = html[html.index(self.NARROW):]
+        return css[: css.index(chr(10) + "}")]
+
+    def test_the_title_comes_before_the_rail(self):
+        html = self._page([{"heading": "目次", "toc": True}])
+        self.assertLess(html.index("<h1>"), html.index('<aside class="rail">'))
+        self.assertNotIn('.wrap[data-layout="rail"]>.rail{order:-1}', html)
+        css = self._narrow_css(html)
+        self.assertIn('.wrap[data-layout="rail"]>header{order:-3}', css)
+        self.assertIn('.wrap[data-layout="rail"]>.view-bar{order:-2}', css)
+        self.assertIn('.wrap[data-layout="rail"]>.rail{display:contents}', css)
+        self.assertIn('.rail>.rail-toc{order:-1', css)
+
+    def test_the_toc_is_an_open_details_with_the_section_count(self):
+        aside = self._aside(self._page([{"heading": "目次", "toc": True}]))
+        self.assertIn('<details class="toc-fold" open><summary>目次・2節</summary><nav class="toc">', aside)
+
+    def test_the_summary_is_only_shown_on_narrow_screens(self):
+        html = self._page([{"heading": "目次", "toc": True}])
+        self.assertIn(".toc-fold>summary{display:none}", html)
+        self.assertIn(".toc-fold>summary{display:list-item", self._narrow_css(html))
+
+    def test_the_script_closes_the_toc_only_on_narrow_screens(self):
+        self.assertIn("matchMedia('(max-width:999px)')", VIEW_SCRIPT)
+        self.assertIn("details.toc-fold", VIEW_SCRIPT)
+        self.assertIn("x.open=!narrow.matches", VIEW_SCRIPT)
+
+    def test_close_all_keeps_the_toc_on_wide_screens(self):
+        # 広い画面の目次は見出し（summary）を出さないので、閉じると開く手段が無い。
+        self.assertIn("x.open=x.classList.contains('toc-fold')&&!!narrow&&!narrow.matches", VIEW_SCRIPT)
+
+    def test_the_rail_glossary_goes_after_the_body(self):
+        html = render_components(
+            _plan("walkthrough"), title="題",
+            content={"walkthrough": "背景：検品証を確認した。" + chr(10) + "結果：検品証は揃っていた。",
+                     "rail": [{"heading": "目次", "toc": True}, {"heading": "用語", "glossary": True}]},
+            glossary_entries={"検品証": GlossaryEntry(term="検品証", description="機械が調べて残す記録",
+                                                  provenance="project")},
+        )
+        aside = self._aside(html)
+        toc = aside[aside.index('<div class="rail-toc">'): aside.index('<div class="rail-rest">')]
+        self.assertNotIn('<dl class="gl">', toc)
+        self.assertIn('<dl class="gl">', aside[aside.index('<div class="rail-rest">'):])
+
+    def test_everything_but_the_toc_goes_after_the_body(self):
+        html = self._page([{"heading": "目次", "toc": True}, {"heading": "メモ", "text": "添え書き"}])
+        aside = self._aside(html)
+        toc = aside[aside.index('<div class="rail-toc">'): aside.index('<div class="rail-rest">')]
+        rest = aside[aside.index('<div class="rail-rest">'):]
+        self.assertNotIn("添え書き", toc)
+        self.assertIn("添え書き", rest)
+        css = self._narrow_css(html)
+        self.assertIn(".rail>.rail-rest{order:1}", css)
+        self.assertIn('.wrap[data-layout="rail"]>footer{order:2}', css)
+
+    def test_a_rail_without_a_toc_has_no_fold(self):
+        aside = self._aside(self._page([{"heading": "要点", "text": "本文"}]))
+        self.assertNotIn("toc-fold", aside)
+        self.assertNotIn("rail-toc", aside)
+        self.assertIn('<div class="rail-rest">', aside)
+
+    def test_wide_screens_see_through_the_wrappers(self):
+        self.assertIn(".rail-toc,.rail-rest{display:contents}", self._page([{"toc": True}]))
 
 
 class NoRailTests(unittest.TestCase):

@@ -97,6 +97,23 @@ class TabsAndFoldTests(unittest.TestCase):
         self.assertIn('<details class="fold" data-fold><summary>開いて読む（2語）</summary>', html)
 
 
+class TabGroupTests(unittest.TestCase):
+    def test_group_draws_a_non_tab_divider_before_the_item(self):
+        html = _page({"visual": [{"layout": "side", "tabs": [
+            {"group": "重い<指摘>（1件）", "label": "指摘A", "content": "本文"},
+            {"group": "軽い指摘（2件）", "label": "指摘B", "content": "本文"},
+            {"label": "指摘C", "content": "本文"}]}]}, "visual")
+        start = html.index('<div class="tab-list" role="tablist">')
+        tab_list = html[start:html.index('<div class="tab-panel', start)]
+        self.assertEqual(tab_list.count('<div class="tab-group" role="presentation">'), 2)
+        self.assertEqual(tab_list.count('role="tab"'), 3)
+        self.assertIn("重い&lt;指摘&gt;（1件）</div><button", tab_list)
+        self.assertLess(tab_list.index("指摘A</button>"), tab_list.index("軽い指摘（2件）"))
+        # 番号は区切りを数えない＝釦と本文の欄の対応がずれない・初めに開くのは先頭の項目
+        self.assertIn('aria-selected="true" data-tab="0">指摘A', tab_list)
+        self.assertIn('aria-selected="false" data-tab="2">指摘C', tab_list)
+
+
 class ViewBarAndScriptTests(unittest.TestCase):
     """案V6・V7：上部の操作バーと、表示の script（全頁共通の2本目）。"""
 

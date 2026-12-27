@@ -390,6 +390,7 @@ html.js .tab-list{display:flex;flex-wrap:wrap;gap:.3rem;border-bottom:2px solid 
 .tab-list button[data-hint]:focus-visible::after{display:block}
 .tab-list button[aria-selected="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .tab-list button[aria-selected="true"][data-tone="warn"],.tab-list button[aria-selected="true"][data-tone="mild"]{border-left-color:var(--warn)}.tab-list button[aria-selected="true"][data-tone="bad"]{border-left-color:var(--fail)}
+.tab-list .tab-group{flex:0 0 100%;padding:.45rem .1rem .1rem;font-size:.8rem;font-weight:700;color:var(--ink-2)}
 .tab-panel{display:flex;flex-direction:column;gap:.9rem;min-width:0}
 html.js .tab-panel:not(.on){display:none}html.js .tab-title{display:none}
 details.fold{background:transparent;border:1px dashed var(--rule);padding:.5rem .8rem}details.fold>summary{font-weight:700;color:var(--accent)}
@@ -402,9 +403,21 @@ html.js .walk-bar{display:flex;flex-wrap:wrap;gap:.35rem}
 .walk-steps{margin:0;padding-left:1.4rem;display:flex;flex-direction:column;gap:.35rem;font-size:.9rem;color:var(--ink-2)}.walk-steps b{color:var(--ink)}
 @media(min-width:900px){.tabs[data-layout="side"]>.tab-list button[data-hint]::after{left:calc(100% + 8px);top:0}.tabs[data-layout="side"]{display:grid;grid-template-columns:minmax(11rem,17rem) minmax(0,1fr);column-gap:1rem;align-items:start}
 html.js .tabs[data-layout="side"]>.tab-list{flex-direction:column;flex-wrap:nowrap;border-bottom:0;border-right:2px solid var(--accent);grid-column:1;grid-row:1}
+.tabs[data-layout="side"]>.tab-list .tab-group{flex:0 0 auto}
 .tabs[data-layout="side"]>.tab-list button{border-radius:3px 0 0 3px;border-bottom:1px solid var(--rule);border-right:0;text-align:left}
 .tabs[data-layout="side"] blockquote{font-size:.95rem;color:var(--ink);border-left-color:var(--accent)}
 html.js .tabs[data-layout="side"]>.tab-panel{grid-column:2;grid-row:1;position:sticky;top:3.8rem;padding:.8rem 1rem;border:1px solid var(--rule);border-left:3px solid var(--accent);border-radius:2px;background:var(--surface)}}
+/* 側柱の包み＝広い画面と印刷では無いのと同じ。1000px 未満の画面だけ、目次を題と帯の下・本文の上へ、残りを本文の後ろへ並べる。 */
+.rail-toc,.rail-rest{display:contents}
+.toc-fold{background:transparent;border:0;border-radius:0;padding:0;break-inside:auto;page-break-inside:auto}.toc-fold>summary{display:none}
+@media screen and (max-width:999px){
+.wrap[data-layout="rail"]>header{order:-3}.wrap[data-layout="rail"]>.view-bar{order:-2}.wrap[data-layout="rail"]>footer{order:2}
+.wrap[data-layout="rail"]>.rail{display:contents}
+.rail>.rail-toc,.rail>.rail-rest{display:flex;flex-direction:column;gap:.7rem;min-width:0;background:var(--surface);border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:2px;padding:1rem 1.1rem}
+.rail>.rail-toc{order:-1;padding:.35rem 1rem}.rail>.rail-rest{order:1}
+.rail-toc>.rail-head{display:none}
+.toc-fold>summary{display:list-item;padding:.3rem 0;color:var(--accent);font-weight:700}
+}
 @media print{.hv-store{display:grid !important;grid-template-columns:1fr 1fr;gap:.6rem}.hv-pop{display:none !important}.view-bar,.tab-list{display:none !important}.walk-bar{display:none !important}.walk-step{display:list-item !important}.tab-panel{display:flex !important}.tab-title{display:block !important}details::details-content{content-visibility:visible;display:block}.ii{font-size:0;width:auto;height:auto;background:none;margin:0}.ii::after{display:inline !important;position:static;width:auto;padding:0;background:none;color:var(--ink-2);box-shadow:none;font-size:.8rem;content:"（" attr(data-info) "）"}}
 """
 # 2026-12-26（利用者の指摘「選ぶボタンを押したら下まで勝手にスクロールされる」）：案のカードの「これを選ぶ」枠は
@@ -417,8 +430,11 @@ const $=id=>d.getElementById(id);
 const setView=m=>{h.dataset.view=m;const b=$('vb-mode');if(b){b.setAttribute('aria-pressed',String(m==='key'));b.textContent=m==='key'?'全部を表示':'要点だけ'}};
 setView(ls.get('vb-view')==='key'?'key':'all');
 $('vb-mode')&&$('vb-mode').addEventListener('click',()=>{const m=h.dataset.view==='key'?'all':'key';setView(m);ls.set('vb-view',m)});
+const narrow=window.matchMedia?matchMedia('(max-width:999px)'):null;let printing=false;
+const fitToc=()=>d.querySelectorAll('details.toc-fold').forEach(x=>{x.open=!narrow.matches});
+if(narrow){fitToc();narrow.addEventListener&&narrow.addEventListener('change',()=>{if(!printing&&!matchMedia('print').matches)fitToc()})}
 $('vb-open')&&$('vb-open').addEventListener('click',()=>d.querySelectorAll('details').forEach(x=>{x.open=true}));
-$('vb-close')&&$('vb-close').addEventListener('click',()=>d.querySelectorAll('details').forEach(x=>{x.open=false}));
+$('vb-close')&&$('vb-close').addEventListener('click',()=>d.querySelectorAll('details').forEach(x=>{x.open=x.classList.contains('toc-fold')&&!!narrow&&!narrow.matches}));
 $('vb-warn')&&$('vb-warn').addEventListener('click',e=>{const on=h.dataset.filter!=='warn';if(on)h.dataset.filter='warn';else delete h.dataset.filter;e.currentTarget.setAttribute('aria-pressed',String(on))});
 d.querySelectorAll('[data-tabs]').forEach((box,bi)=>{const tabs=[...box.querySelectorAll(':scope>.tab-list>[role=tab]')],panels=[...box.querySelectorAll(':scope>.tab-panel')];if(!tabs.length)return;const key='vb-tab-'+bi;
 const show=i=>{tabs.forEach((t,j)=>{t.setAttribute('aria-selected',String(i===j));t.tabIndex=i===j?0:-1});panels.forEach((p,j)=>p.classList.toggle('on',i===j));ls.set(key,String(i))};
@@ -444,8 +460,8 @@ if(e.key!=='j'&&e.key!=='k')return;const secs=[...d.querySelectorAll('section[id
 const tops=secs.map(s=>s.getBoundingClientRect().top);let target=null;
 if(e.key==='j'){target=secs.find((s,i)=>tops[i]>8)}else{for(let i=secs.length-1;i>=0;i--){if(tops[i]<-8){target=secs[i];break}}}
 if(target){e.preventDefault();target.scrollIntoView({block:'start'})}});
-let before=null;window.addEventListener('beforeprint',()=>{before=h.dataset.view;setView('all');d.querySelectorAll('details').forEach(x=>{if(!x.open){x.open=true;x.dataset.printOpened='1'}})});
-window.addEventListener('afterprint',()=>{if(before)setView(before);d.querySelectorAll('details[data-print-opened]').forEach(x=>{x.open=false;delete x.dataset.printOpened})});
+let before=null;window.addEventListener('beforeprint',()=>{printing=true;before=h.dataset.view;setView('all');d.querySelectorAll('details').forEach(x=>{if(!x.open){x.open=true;x.dataset.printOpened='1'}})});
+window.addEventListener('afterprint',()=>{printing=false;if(before)setView(before);d.querySelectorAll('details[data-print-opened]').forEach(x=>{x.open=false;delete x.dataset.printOpened})});
 })();"""
 
 
@@ -2958,7 +2974,9 @@ def _rail_block(
 
     ⚠️**側柱は節ではない**（`data-component` を持たない）。節を横に並べると読む順と
       部品の目印の順がずれるので、横に置いてよいのは「節ではない添え物」だけにしている。
-    ⚠️狭い画面では本文の**後ろ**に回る＝画面の順もHTMLの順も変わらない。
+    ⚠️HTML の順は本文の後ろ。1000px 未満の画面では CSS が、目次を題と操作の帯の下（本文の上）へ、
+      目次でない塊（用語の一覧など）を本文の後ろへ並べる（2026-12-27）。目次は `<details open>`＝
+      狭い画面だけ表示の script が閉じて1行にする（script が無ければ開いたまま）。
 
     `{"heading": "目次", "toc": true}` を入れると、節の見出しから目次を自動で組む。
     `{"heading": "用語", "glossary": true}` を入れると、本文で2回以上使われた用語
@@ -2968,23 +2986,17 @@ def _rail_block(
     """
     counts = glossary_counts or {}
     items = value if isinstance(value, (list, tuple)) else [value]
-    parts = []
+    groups: list[tuple[str, list[str]]] = []  # 隣り合う同じ種類を1つの包みにまとめる（順は変えない）
     for item in items:
         if not isinstance(item, Mapping):
             item = {"text": _stringify(item)}
+        glossary_body = ""
         if item.get("glossary"):
             glossary_body = _rail_glossary_block(glossary_entries, seen_terms, counts)
             if not glossary_body:
                 continue
-            heading = _stringify(item.get("heading", ""))
-            if heading:
-                parts.append(
-                    '<p class="rail-head">'
-                    + _render_inline(heading, glossary_entries, seen_terms)
-                    + "</p>"
-                )
-            parts.append(glossary_body)
-            continue
+        parts = []
+        kind = "rail-rest"
         heading = _stringify(item.get("heading", ""))
         if heading:
             parts.append(
@@ -2992,10 +3004,26 @@ def _rail_block(
                 + _render_inline(heading, glossary_entries, seen_terms)
                 + "</p>"
             )
-        if item.get("toc"):
-            parts.append(_toc_block(toc_entries))
-        parts.append(_details_body(item, glossary_entries, seen_terms))
-    body = "".join(part for part in parts if part)
+        if glossary_body:
+            parts.append(glossary_body)
+        else:
+            if item.get("toc"):
+                toc = _toc_block(toc_entries)
+                if toc:
+                    kind = "rail-toc"
+                    parts.append(
+                        '<details class="toc-fold" open><summary>目次・%d節</summary>%s</details>'
+                        % (len(toc_entries), toc)
+                    )
+            parts.append(_details_body(item, glossary_entries, seen_terms))
+        chunk = "".join(part for part in parts if part)
+        if not chunk:
+            continue
+        if groups and groups[-1][0] == kind:
+            groups[-1][1].append(chunk)
+        else:
+            groups.append((kind, [chunk]))
+    body = "".join('<div class="%s">%s</div>' % (kind, "".join(chunks)) for kind, chunks in groups)
     return '<aside class="rail">' + body + "</aside>" if body else ""
 
 
@@ -3820,6 +3848,7 @@ def _tabs_block(
     JS が無い・印刷では、全部の塊を見出しつきで順に並べる＝情報は消えない。
     """
     items = value if isinstance(value, (list, tuple)) else [value]
+    # group＝この項目の前に置く区切りの行（2026-12-27・D5「指摘と根拠」の 致命傷／論点）。押せない・tab ではない（キーボードの移動と role=tab の並びに入れない）。
     buttons, panels = [], []
     for index, item in enumerate(items):
         if not isinstance(item, Mapping):
@@ -3843,6 +3872,9 @@ def _tabs_block(
             if hint
             else ""
         )
+        group = _stringify(item.get("group", "")).strip()
+        if group:
+            buttons.append('<div class="tab-group" role="presentation">%s</div>' % escape(group))
         buttons.append(
             '<button type="button" role="tab" class="tab" aria-selected="%s" data-tab="%d"%s%s>%s</button>'
             % (selected, index, tone_attr, hint_attr, escape(label))
@@ -5053,7 +5085,7 @@ details{{background:var(--surface);border:1px solid var(--rule);border-radius:2p
 fieldset{{margin:0;padding:0;border:0}}legend{{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.72rem;letter-spacing:.08em;color:var(--ink-2)}}.choice{{display:flex;min-height:48px;gap:.75rem;align-items:flex-start;padding:.75rem .9rem;margin:.55rem 0;border:1px solid var(--rule);border-radius:2px;background:var(--surface);cursor:pointer}}.choice:hover,.choice:has(input:checked){{border-color:var(--accent);background:var(--accent-soft)}}input[type="radio"]{{margin-top:.42rem;accent-color:var(--accent)}}
 section,p,pre,.choice,span,.scroll,.flow-map,.flow-cols,details,ul.bullets{{min-width:0;overflow-wrap:anywhere}}pre{{white-space:pre-wrap;word-break:break-word;padding:.7rem 1rem;border:1px solid var(--rule);border-radius:2px;background:var(--surface-2);font:500 .86rem/1.7 "IBM Plex Mono",ui-monospace,monospace}}button{{min-height:44px;padding:.65rem 1rem;border:1px solid var(--accent-2);border-radius:2px;background:var(--accent);color:var(--on-accent);font-weight:700;cursor:pointer}}button:hover{{background:var(--accent-2)}}button:focus-visible,.choice:focus-within{{outline:3px solid color-mix(in srgb,var(--focus) 48%,transparent);outline-offset:2px}}
 .recommendation{{display:inline-block;margin-left:.4rem;padding:.08rem .38rem;border-radius:2px;background:var(--pass-soft);color:var(--pass);font:600 .7rem/1.5 "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.04em}}.objection-freeform{{display:block;margin:.8rem 0 .35rem;font-weight:700}}.objection-freeform+textarea{{display:block;width:100%;min-height:6rem;padding:.65rem .75rem;border:1px solid var(--rule);border-radius:2px;background:var(--surface);color:var(--ink);font:inherit;resize:vertical}}.decision-actions{{display:flex;flex-wrap:wrap;gap:.55rem}}button.secondary{{background:var(--surface);color:var(--accent);border-color:var(--accent)}}button.secondary:hover{{background:var(--accent-soft)}}
-ol.numbered{{margin:0;padding-left:1.4rem;display:flex;flex-direction:column;gap:.35rem;font-size:.9rem;color:var(--ink-2)}}dl.pairs{{margin:0;display:grid;grid-template-columns:auto 1fr;gap:.35rem .9rem;font-size:.9rem}}dl.pairs dt{{font-weight:700;color:var(--ink);white-space:nowrap}}dl.pairs dd{{margin:0;color:var(--ink-2)}}blockquote{{margin:0;padding:.7rem 1rem;border-left:3px solid var(--rule);background:var(--surface-2);color:var(--ink-2);font-size:.92rem}}mark{{background:var(--warn-soft);color:var(--ink);padding:0 .15em;border-radius:2px}}em{{font-style:normal;font-weight:600;color:var(--ink)}}hr{{border:0;border-top:1px solid var(--rule);margin:.4rem 0}}.number-row{{align-items:center;gap:.6rem}}.number-row input[type="number"]{{width:8rem;padding:.45rem .6rem;border:1px solid var(--rule);border-radius:2px;background:var(--surface);color:var(--ink);font:inherit;font-variant-numeric:tabular-nums;text-align:right}}.number-row .unit{{color:var(--ink-3);font-size:.85rem}}input[type="checkbox"]{{margin-top:.42rem;accent-color:var(--accent)}}.badge{{display:inline-block;padding:.08rem .42rem;border-radius:2px;font-weight:700;font-size:12px;line-height:1.6;letter-spacing:.06em;border:1px solid transparent;vertical-align:.05em;max-width:100%;overflow-wrap:anywhere}}.b-acc{{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}}.b-good{{background:var(--pass-soft);color:var(--pass);border-color:var(--pass)}}.b-warn{{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}}.b-bad{{background:var(--fail-soft);color:var(--fail);border-color:var(--fail)}}.b-new{{background:var(--new-soft);color:var(--new);border-color:var(--new)}}.b-none{{background:var(--none-soft);color:var(--none);border-color:var(--none)}}.cols{{display:grid;gap:1rem;min-width:0;align-items:start}}.cols[data-cols="2"]{{grid-template-columns:1fr 1fr}}.cols[data-cols="3"]{{grid-template-columns:1fr 1fr 1fr}}.cols[data-cols="4"]{{grid-template-columns:repeat(4,1fr)}}.col{{display:flex;flex-direction:column;gap:.6rem;min-width:0}}.tiles{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.6rem;min-width:0}}.tile{{background:var(--surface);border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:2px;padding:.6rem .75rem;display:flex;flex-direction:column;gap:.2rem;min-width:0}}.tile b{{font-size:.9rem}}.tile span{{font-size:.83rem;color:var(--ink-2);line-height:1.7}}.tile[data-tone="good"]{{border-top-color:var(--pass)}}.tile[data-tone="warn"]{{border-top-color:var(--warn)}}.tile[data-tone="bad"]{{border-top-color:var(--fail)}}.tile[data-tone="new"]{{border-top-color:var(--new)}}.sec-no{{display:inline-block;min-width:1.9rem;margin-right:.5rem;padding:.05rem .35rem;border-radius:2px;background:var(--accent-soft);color:var(--accent);font:700 13px/1.7 "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.08em;text-align:center;vertical-align:.16em}}.why{{display:block;margin-top:.3rem;font-size:.83rem;line-height:1.7;color:var(--ink-3)}}.intro{{font-size:.88rem;color:var(--ink-2);margin:.15rem 0 .5rem}}fieldset+fieldset{{margin-top:1.4rem}}.scale-row{{border-left:3px solid var(--rule);padding:.1rem 0 .5rem .9rem;margin:.9rem 0}}.scale-head{{font-size:.93rem;margin:0 0 .2rem}}.scale-body{{font-size:.85rem;color:var(--ink-2);margin:0 0 .45rem}}.picks{{display:flex;flex-wrap:wrap;gap:.2rem .9rem}}.pick{{display:inline-flex;align-items:center;gap:.3rem;font-size:.87rem;cursor:pointer;min-height:32px}}.pick input{{margin:0;accent-color:var(--accent)}}.card .obj-row{{margin-top:.5rem;padding-top:.5rem;border-top:1px solid var(--rule-soft)}}.card .choice{{min-height:auto;padding:.3rem .5rem;background:transparent;border:0}}.scores{{float:right;margin-left:.6rem}}.card-stack{{display:flex;flex-direction:column;gap:.8rem;min-width:0}}.card{{background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--accent);border-radius:2px;padding:.9rem 1.05rem;display:flex;flex-direction:column;gap:.45rem;min-width:0}}.card h3{{font-size:.97rem;line-height:1.6}}.card p{{font-size:.92rem;color:var(--ink-2)}}.card[data-tone="good"]{{border-left-color:var(--pass)}}.card[data-tone="warn"]{{border-left-color:var(--warn)}}.card[data-tone="bad"]{{border-left-color:var(--fail)}}.card[data-tone="new"]{{border-left-color:var(--new)}}.obj-row{{display:flex;flex-direction:column;gap:.3rem;margin:.55rem 0}}.obj-row .choice{{margin:0}}.obj-why{{width:100%;padding:.5rem .65rem;border:1px solid var(--rule);border-radius:2px;background:var(--surface);color:var(--ink);font:inherit;font-size:.88rem}}section h3{{margin-top:.5rem;color:var(--ink);letter-spacing:.01em}}.dia-wrap{{overflow-x:auto;min-width:0}}svg.dia{{display:block;max-width:100%;height:auto;font-family:"Zen Kaku Gothic New","Yu Gothic",system-ui,sans-serif}}svg.tl,svg.quad,svg.venn,svg.flow,svg.score,svg.svg-in{{display:block;width:100%;height:auto}}.flow-cols{{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.55rem;width:min(100%,42rem)}}.flow-cell{{padding:.7rem .9rem;border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:2px;background:var(--surface);font-size:.92rem}}pre.log{{white-space:pre-wrap;word-break:break-word;padding:.7rem 1rem;border:1px solid var(--rule);border-radius:2px;background:var(--surface-2);font:500 .82rem/1.7 "IBM Plex Mono",ui-monospace,monospace;overflow-x:auto;margin:0}}caption{{caption-side:bottom;text-align:left;font-size:.8rem;color:var(--ink-3);padding:.5rem .7rem;border-top:1px solid var(--rule-soft)}}ul.bullets{{margin:0;padding-left:1.2rem;display:flex;flex-direction:column;gap:.3rem;font-size:.9rem;color:var(--ink-2)}}#theme-toggle{{min-height:auto;padding:.35rem .7rem;font:500 .74rem/1.5 "IBM Plex Mono",ui-monospace,monospace;background:var(--surface);color:var(--ink-2);border:1px solid var(--rule)}}#theme-toggle:hover{{background:var(--surface-2);color:var(--ink)}}.flow{{display:flex;flex-direction:column;gap:clamp(2rem,4vw,2.9rem);min-width:0}}.rail{{display:flex;flex-direction:column;gap:.7rem;min-width:0;background:var(--surface);border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:2px;padding:1rem 1.1rem}}.rail-head{{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.72rem;letter-spacing:.1em;color:var(--accent);margin:0}}.rail .cap,.rail p{{font-size:.85rem}}.rail table{{font-size:.8rem}}.rail ul.bullets{{font-size:.85rem}}.wrap[data-layout="rail"]{{max-width:74rem}}.wrap[data-layout="rail"]>.rail{{order:-1}}@media(min-width:1000px){{.wrap[data-layout="rail"]{{display:grid;grid-template-columns:minmax(0,1fr) 19rem;column-gap:2.4rem;row-gap:clamp(2rem,4vw,2.9rem);align-items:start}}.wrap[data-layout="rail"]>header,.wrap[data-layout="rail"]>footer{{grid-column:1 / -1}}.wrap[data-layout="rail"]>.rail{{order:0;position:sticky;top:1.6rem;max-height:calc(100vh - 3.2rem);overflow:auto}}}}section{{scroll-margin-top:1.2rem}}.toc ol{{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.1rem}}.toc a{{display:flex;gap:.45rem;align-items:baseline;padding:.25rem .35rem;border-radius:2px;color:var(--ink-2);text-decoration:none;font-size:.85rem;line-height:1.55}}.toc a:hover,.toc a:focus-visible{{background:var(--accent-soft);color:var(--accent)}}.toc-no{{font:600 .7rem/1.6 "IBM Plex Mono",ui-monospace,monospace;color:var(--accent);min-width:1.6rem;flex:none}}.toc a[aria-current]{{background:var(--accent-soft);color:var(--accent);font-weight:700}}.toc a[aria-current] .toc-no{{color:var(--accent-2)}}@media(min-width:601px){{.t[data-flip]::after{{left:auto;right:0}}}}.head-row{{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between}}
+ol.numbered{{margin:0;padding-left:1.4rem;display:flex;flex-direction:column;gap:.35rem;font-size:.9rem;color:var(--ink-2)}}dl.pairs{{margin:0;display:grid;grid-template-columns:auto 1fr;gap:.35rem .9rem;font-size:.9rem}}dl.pairs dt{{font-weight:700;color:var(--ink);white-space:nowrap}}dl.pairs dd{{margin:0;color:var(--ink-2)}}blockquote{{margin:0;padding:.7rem 1rem;border-left:3px solid var(--rule);background:var(--surface-2);color:var(--ink-2);font-size:.92rem}}mark{{background:var(--warn-soft);color:var(--ink);padding:0 .15em;border-radius:2px}}em{{font-style:normal;font-weight:600;color:var(--ink)}}hr{{border:0;border-top:1px solid var(--rule);margin:.4rem 0}}.number-row{{align-items:center;gap:.6rem}}.number-row input[type="number"]{{width:8rem;padding:.45rem .6rem;border:1px solid var(--rule);border-radius:2px;background:var(--surface);color:var(--ink);font:inherit;font-variant-numeric:tabular-nums;text-align:right}}.number-row .unit{{color:var(--ink-3);font-size:.85rem}}input[type="checkbox"]{{margin-top:.42rem;accent-color:var(--accent)}}.badge{{display:inline-block;padding:.08rem .42rem;border-radius:2px;font-weight:700;font-size:12px;line-height:1.6;letter-spacing:.06em;border:1px solid transparent;vertical-align:.05em;max-width:100%;overflow-wrap:anywhere}}.b-acc{{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}}.b-good{{background:var(--pass-soft);color:var(--pass);border-color:var(--pass)}}.b-warn{{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}}.b-bad{{background:var(--fail-soft);color:var(--fail);border-color:var(--fail)}}.b-new{{background:var(--new-soft);color:var(--new);border-color:var(--new)}}.b-none{{background:var(--none-soft);color:var(--none);border-color:var(--none)}}.cols{{display:grid;gap:1rem;min-width:0;align-items:start}}.cols[data-cols="2"]{{grid-template-columns:1fr 1fr}}.cols[data-cols="3"]{{grid-template-columns:1fr 1fr 1fr}}.cols[data-cols="4"]{{grid-template-columns:repeat(4,1fr)}}.col{{display:flex;flex-direction:column;gap:.6rem;min-width:0}}.tiles{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.6rem;min-width:0}}.tile{{background:var(--surface);border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:2px;padding:.6rem .75rem;display:flex;flex-direction:column;gap:.2rem;min-width:0}}.tile b{{font-size:.9rem}}.tile span{{font-size:.83rem;color:var(--ink-2);line-height:1.7}}.tile[data-tone="good"]{{border-top-color:var(--pass)}}.tile[data-tone="warn"]{{border-top-color:var(--warn)}}.tile[data-tone="bad"]{{border-top-color:var(--fail)}}.tile[data-tone="new"]{{border-top-color:var(--new)}}.sec-no{{display:inline-block;min-width:1.9rem;margin-right:.5rem;padding:.05rem .35rem;border-radius:2px;background:var(--accent-soft);color:var(--accent);font:700 13px/1.7 "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.08em;text-align:center;vertical-align:.16em}}.why{{display:block;margin-top:.3rem;font-size:.83rem;line-height:1.7;color:var(--ink-3)}}.intro{{font-size:.88rem;color:var(--ink-2);margin:.15rem 0 .5rem}}fieldset+fieldset{{margin-top:1.4rem}}.scale-row{{border-left:3px solid var(--rule);padding:.1rem 0 .5rem .9rem;margin:.9rem 0}}.scale-head{{font-size:.93rem;margin:0 0 .2rem}}.scale-body{{font-size:.85rem;color:var(--ink-2);margin:0 0 .45rem}}.picks{{display:flex;flex-wrap:wrap;gap:.2rem .9rem}}.pick{{display:inline-flex;align-items:center;gap:.3rem;font-size:.87rem;cursor:pointer;min-height:32px}}.pick input{{margin:0;accent-color:var(--accent)}}.card .obj-row{{margin-top:.5rem;padding-top:.5rem;border-top:1px solid var(--rule-soft)}}.card .choice{{min-height:auto;padding:.3rem .5rem;background:transparent;border:0}}.scores{{float:right;margin-left:.6rem}}.card-stack{{display:flex;flex-direction:column;gap:.8rem;min-width:0}}.card{{background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--accent);border-radius:2px;padding:.9rem 1.05rem;display:flex;flex-direction:column;gap:.45rem;min-width:0}}.card h3{{font-size:.97rem;line-height:1.6}}.card p{{font-size:.92rem;color:var(--ink-2)}}.card[data-tone="good"]{{border-left-color:var(--pass)}}.card[data-tone="warn"]{{border-left-color:var(--warn)}}.card[data-tone="bad"]{{border-left-color:var(--fail)}}.card[data-tone="new"]{{border-left-color:var(--new)}}.obj-row{{display:flex;flex-direction:column;gap:.3rem;margin:.55rem 0}}.obj-row .choice{{margin:0}}.obj-why{{width:100%;padding:.5rem .65rem;border:1px solid var(--rule);border-radius:2px;background:var(--surface);color:var(--ink);font:inherit;font-size:.88rem}}section h3{{margin-top:.5rem;color:var(--ink);letter-spacing:.01em}}.dia-wrap{{overflow-x:auto;min-width:0}}svg.dia{{display:block;max-width:100%;height:auto;font-family:"Zen Kaku Gothic New","Yu Gothic",system-ui,sans-serif}}svg.tl,svg.quad,svg.venn,svg.flow,svg.score,svg.svg-in{{display:block;width:100%;height:auto}}.flow-cols{{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.55rem;width:min(100%,42rem)}}.flow-cell{{padding:.7rem .9rem;border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:2px;background:var(--surface);font-size:.92rem}}pre.log{{white-space:pre-wrap;word-break:break-word;padding:.7rem 1rem;border:1px solid var(--rule);border-radius:2px;background:var(--surface-2);font:500 .82rem/1.7 "IBM Plex Mono",ui-monospace,monospace;overflow-x:auto;margin:0}}caption{{caption-side:bottom;text-align:left;font-size:.8rem;color:var(--ink-3);padding:.5rem .7rem;border-top:1px solid var(--rule-soft)}}ul.bullets{{margin:0;padding-left:1.2rem;display:flex;flex-direction:column;gap:.3rem;font-size:.9rem;color:var(--ink-2)}}#theme-toggle{{min-height:auto;padding:.35rem .7rem;font:500 .74rem/1.5 "IBM Plex Mono",ui-monospace,monospace;background:var(--surface);color:var(--ink-2);border:1px solid var(--rule)}}#theme-toggle:hover{{background:var(--surface-2);color:var(--ink)}}.flow{{display:flex;flex-direction:column;gap:clamp(2rem,4vw,2.9rem);min-width:0}}.rail{{display:flex;flex-direction:column;gap:.7rem;min-width:0;background:var(--surface);border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:2px;padding:1rem 1.1rem}}.rail-head{{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.72rem;letter-spacing:.1em;color:var(--accent);margin:0}}.rail .cap,.rail p{{font-size:.85rem}}.rail table{{font-size:.8rem}}.rail ul.bullets{{font-size:.85rem}}.wrap[data-layout="rail"]{{max-width:74rem}}@media(min-width:1000px){{.wrap[data-layout="rail"]{{display:grid;grid-template-columns:minmax(0,1fr) 19rem;column-gap:2.4rem;row-gap:clamp(2rem,4vw,2.9rem);align-items:start}}.wrap[data-layout="rail"]>header,.wrap[data-layout="rail"]>footer{{grid-column:1 / -1}}.wrap[data-layout="rail"]>.rail{{order:0;position:sticky;top:1.6rem;max-height:calc(100vh - 3.2rem);overflow:auto}}}}section{{scroll-margin-top:1.2rem}}.toc ol{{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.1rem}}.toc a{{display:flex;gap:.45rem;align-items:baseline;padding:.25rem .35rem;border-radius:2px;color:var(--ink-2);text-decoration:none;font-size:.85rem;line-height:1.55}}.toc a:hover,.toc a:focus-visible{{background:var(--accent-soft);color:var(--accent)}}.toc-no{{font:600 .7rem/1.6 "IBM Plex Mono",ui-monospace,monospace;color:var(--accent);min-width:1.6rem;flex:none}}.toc a[aria-current]{{background:var(--accent-soft);color:var(--accent);font-weight:700}}.toc a[aria-current] .toc-no{{color:var(--accent-2)}}@media(min-width:601px){{.t[data-flip]::after{{left:auto;right:0}}}}.head-row{{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between}}
 @media(prefers-reduced-motion:reduce){{*,*::before,*::after{{transition:none !important;animation:none !important}}}}
 @media(max-width:600px){{.wrap{{padding-inline:1rem}}.cols[data-cols]{{grid-template-columns:1fr}}.item-row{{grid-template-columns:1fr;gap:.35rem}}dl.gl{{grid-template-columns:1fr}}dl.gl dt{{white-space:normal}}.t::after{{position:fixed;left:1rem;right:1rem;top:auto;bottom:1rem;width:auto;max-height:40vh;overflow:auto}}section[data-component="evidence"] .scroll{{border:0;background:transparent;overflow:visible}}section[data-component="evidence"] table,section[data-component="evidence"] tbody,section[data-component="evidence"] tr,section[data-component="evidence"] td{{display:block;width:100%}}section[data-component="evidence"] thead{{display:none}}section[data-component="evidence"] tbody{{display:grid;gap:.7rem}}section[data-component="evidence"] tr{{border:1px solid var(--rule);border-radius:2px;background:var(--surface)}}section[data-component="evidence"] td{{display:block;border-bottom:1px solid var(--rule-soft)}}section[data-component="evidence"] td:last-child{{border-bottom:0}}section[data-component="evidence"] td::before{{content:attr(data-label);display:block;margin-bottom:.15rem;font:500 .68rem/1.6 "IBM Plex Mono",ui-monospace,monospace;color:var(--ink-3)}}section[data-component="evidence"] td.num{{text-align:left;white-space:normal}}section[data-component="evidence"] .source code{{overflow-wrap:anywhere;word-break:break-word}}}}
 @media(max-width:600px){{.dia-node-tip{{left:1rem !important;right:1rem;top:auto !important;bottom:1rem;width:auto;max-height:48vh;overflow:auto}}.dia-node-tip__row{{grid-template-columns:4.6rem minmax(0,1fr)}}}}

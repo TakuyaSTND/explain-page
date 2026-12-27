@@ -155,6 +155,27 @@ class PrintedOnlyForDecisionPagesTests(unittest.TestCase):
             self.assertNotIn(needle, block)
 
 
+class ToolMadePagesSkipThePreflightTests(unittest.TestCase):
+    """道具が作る頁（定義に generator の印）は、判断欄があっても試問の文を出さない（2026-12-27・D12）。
+
+    なぜ＝審査の結果の頁は道具が文を作るので、試問で落ちても書く人がその場で直せない（直す先は道具）。
+    1回 約12万トークンかかり、実施した分は通っていなかった。判断欄そのもの（選んで回答文を返す）は残す。
+    """
+
+    def test_generator_spec_gets_no_preflight_prompt(self):
+        text, _full, html = _run_main(_spec(generator="fb_result_page.mjs"))
+
+        self.assertNotIn("[試問]", text)
+        self.assertNotIn(START, text)
+        self.assertIn("道具が作る頁", text)          # 出さない理由を1行で知らせる
+        self.assertIn('type="radio"', html)          # 判断欄は残る
+
+    def test_hand_written_decision_page_still_gets_the_prompt(self):
+        text, _full, _html = _run_main(_spec())
+
+        self.assertIn("[試問]", text)
+
+
 class ReaderDeclarationTests(unittest.TestCase):
     def test_allowed_words_and_reader_are_put_in(self):
         spec = _spec(preflight={"reader": "このリポジトリを初めて読む人。", "allowed": ["フック", "検品証"]})
